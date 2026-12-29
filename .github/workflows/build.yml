@@ -1,22 +1,21 @@
-name: Build Pake apps (Windows)
+name: Build Pake app
 on:
   workflow_dispatch:
     inputs:
-      app:
-        description: "Which app to build"
-        type: choice
-        options: [both, whatsapp, 1tube]
-        default: both
+      url:           { description: "Website URL", required: true }
+      name:          { description: "App name", required: true }
+      width:         { description: "Window width", default: "1200" }
+      height:        { description: "Window height", default: "780" }
+      adblock:       { description: "Inject adblock.js", type: boolean, default: false }
+      tray:          { description: "Show system tray icon", type: boolean, default: false }
+      hide_on_close: { description: "Closing hides to tray", type: boolean, default: false }
+      dark:          { description: "Dark mode", type: boolean, default: false }
+      icon:          { description: "Icon URL (optional)", default: "" }
+      extra:         { description: "Extra pake flags (optional)", default: "" }
 
 jobs:
   build:
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [whatsapp, 1tube]
-    # skip entries not chosen
-    if: ${{ inputs.app == 'both' || inputs.app == matrix.app }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,19 +23,33 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: npm install -g pake-cli
 
-      - name: WhatsApp
-        if: matrix.app == 'whatsapp'
+      - name: Build app
         shell: bash
-        run: pake https://web.whatsapp.com --name WhatsApp --width 1200 --height 780
-
-      - name: 1Tube (ad blocking injected)
-        if: matrix.app == '1tube'
-        shell: bash
-        run: pake https://www.1tube.org --name 1Tube --width 1200 --height 780 --inject ./adblock.js
+        env:
+          URL: ${{ inputs.url }}
+          NAME: ${{ inputs.name }}
+          WIDTH: ${{ inputs.width }}
+          HEIGHT: ${{ inputs.height }}
+          ADBLOCK: ${{ inputs.adblock }}
+          TRAY: ${{ inputs.tray }}
+          HIDE_ON_CLOSE: ${{ inputs.hide_on_close }}
+          DARK: ${{ inputs.dark }}
+          ICON: ${{ inputs.icon }}
+          EXTRA: ${{ inputs.extra }}
+        run: |
+          args=(--name "$NAME" --width "$WIDTH" --height "$HEIGHT")
+          if [ "$ADBLOCK" = "true" ]; then args+=(--inject ./adblock.js); fi
+          if [ "$TRAY" = "true" ]; then args+=(--show-system-tray); fi
+          if [ "$HIDE_ON_CLOSE" = "true" ]; then args+=(--hide-on-close); fi
+          if [ "$DARK" = "true" ]; then args+=(--dark-mode); fi
+          if [ -n "$ICON" ]; then args+=(--icon "$ICON"); fi
+          # shellcheck disable=SC2086
+          pake "$URL" "${args[@]}" $EXTRA
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.app }}-windows
+          name: installer
           path: |
             *.msi
             *.exe
+          if-no-files-found: error
