@@ -1,0 +1,42 @@
+name: Build Pake apps (Windows)
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "Which app to build"
+        type: choice
+        options: [both, whatsapp, 1tube]
+        default: both
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [whatsapp, 1tube]
+    # skip entries not chosen
+    if: ${{ inputs.app == 'both' || inputs.app == matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm install -g pake-cli
+
+      - name: WhatsApp
+        if: matrix.app == 'whatsapp'
+        shell: bash
+        run: pake https://web.whatsapp.com --name WhatsApp --width 1200 --height 780
+
+      - name: 1Tube (ad blocking injected)
+        if: matrix.app == '1tube'
+        shell: bash
+        run: pake https://www.1tube.org --name 1Tube --width 1200 --height 780 --inject ./adblock.js
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-windows
+          path: |
+            *.msi
+            *.exe
